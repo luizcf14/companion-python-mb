@@ -3,6 +3,15 @@ from google.adk.runners import InMemoryRunner
 from google.genai import types
 import asyncio
 import os
+from pathlib import Path
+
+# Carrega a API Key do Gemini automaticamente (se existir)
+home = str(Path.home())
+try:
+    with open(os.path.join(home, 'api_key.txt'), 'r') as f:
+        os.environ['GEMINI_API_KEY'] = f.read().strip()
+except Exception:
+    pass
 
 app = Flask(__name__)
 

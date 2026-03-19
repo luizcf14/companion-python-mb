@@ -13,10 +13,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function populateVoiceList() {
         const allVoices = speechSynthesis.getVoices();
-        voices = allVoices.filter(voice => voice.name.includes('Google'));
-        voiceSelect.innerHTML = '';
 
-        let usVoiceIndex = -1;
+        // Busca de forma segura ignorando maiúsculas/minúsculas (ex: pt-br, pt-BR, pt_BR)
+        let ptVoices = allVoices.filter(voice => voice.lang.toLowerCase().startsWith('pt'));
+
+        if (ptVoices.length > 0) {
+            // Se encontrar português, dá preferência para Google ou vozes Naturais da Microsoft
+            let premiumVoices = ptVoices.filter(v => v.name.includes('Google') || v.name.includes('Natural'));
+            voices = premiumVoices.length > 0 ? premiumVoices : ptVoices;
+        } else {
+            // Se o sistema realmente não tiver nenhuma voz PT instalada, mostra tudo
+            voices = allVoices;
+        }
+
+        voiceSelect.innerHTML = '';
 
         voices.forEach((voice, i) => {
             const option = document.createElement('option');
@@ -24,16 +34,11 @@ document.addEventListener('DOMContentLoaded', () => {
             option.setAttribute('data-lang', voice.lang);
             option.setAttribute('data-name', voice.name);
             voiceSelect.appendChild(option);
-
-            if (voice.lang === 'en-US') {
-                if (usVoiceIndex === -1) { // Find the first US voice
-                    usVoiceIndex = i;
-                }
-            }
         });
 
-        if (usVoiceIndex !== -1) {
-            voiceSelect.selectedIndex = usVoiceIndex;
+        // Seleciona a primeira da lista por padrão
+        if (voices.length > 0) {
+            voiceSelect.selectedIndex = 0;
         }
     }
 
@@ -42,12 +47,19 @@ document.addEventListener('DOMContentLoaded', () => {
         speechSynthesis.onvoiceschanged = populateVoiceList;
     }
 
+    let typewriterTimeoutId = null;
+
     const typewriter = (text, element, speed = 50) => {
+        if (typewriterTimeoutId) {
+            clearTimeout(typewriterTimeoutId);
+            typewriterTimeoutId = null;
+        }
+
         // Use Intl.Segmenter to handle grapheme clusters correctly
         if (window.Intl && Intl.Segmenter) {
             const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
             const segments = Array.from(segmenter.segment(text)).map(s => s.segment);
-            
+
             let i = 0;
             element.innerHTML = "";
 
@@ -55,7 +67,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (i < segments.length) {
                     element.innerHTML += segments[i];
                     i++;
-                    setTimeout(type, speed);
+                    typewriterTimeoutId = setTimeout(type, speed);
                 }
             }
             type();
@@ -67,7 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (i < text.length) {
                     element.innerHTML += text.charAt(i);
                     i++;
-                    setTimeout(type, speed);
+                    typewriterTimeoutId = setTimeout(type, speed);
                 }
             }
             type();
@@ -81,10 +93,13 @@ document.addEventListener('DOMContentLoaded', () => {
         clearInterval(lipSyncInterval);
 
         const utterance = new SpeechSynthesisUtterance(text);
-        const selectedOption = voiceSelect.selectedOptions[0].getAttribute('data-name');
-        const selectedVoice = voices.find(voice => voice.name === selectedOption);
-        if (selectedVoice) {
-            utterance.voice = selectedVoice;
+        utterance.lang = 'pt-BR';
+        if (voiceSelect.selectedOptions.length > 0) {
+            const selectedOption = voiceSelect.selectedOptions[0].getAttribute('data-name');
+            const selectedVoice = voices.find(voice => voice.name === selectedOption);
+            if (selectedVoice) {
+                utterance.voice = selectedVoice;
+            }
         }
 
         utterance.onstart = () => {
@@ -114,7 +129,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         textInput.value = '';
         textInput.style.height = '50px';
-        status.textContent = "Thinking...";
+        status.textContent = "Pensando...";
 
         try {
             const response = await fetch('/chat', {
@@ -134,7 +149,7 @@ document.addEventListener('DOMContentLoaded', () => {
             speak(data.response);
         } catch (error) {
             console.error('Error:', error);
-            const errorMessage = 'Sorry, something went wrong. Please try again.';
+            const errorMessage = 'Desculpe, algo deu errado. Por favor, tente novamente.';
             typewriter(errorMessage, status);
             speak(errorMessage);
         }
